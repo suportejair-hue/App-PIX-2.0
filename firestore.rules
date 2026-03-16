@@ -1,0 +1,52 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+    function isIncomingDocOwner() {
+      return isAuthenticated() && request.auth.uid == request.resource.data.uid;
+    }
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    // Empresa: { logoUrl, nomeEmpresa, corPrimaria, dominio }
+    // ChavePIX: { tipo, chave, apelido, banco, bancoDetectado, iconeBanco, uid }
+    // LinkPagamento: { codigo, chaveId, valor, valorFixo, expira, criadoEm, acessos, uid }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /empresas/{userId} {
+      // Qualquer um pode ler dados da empresa (para página de pagamento)
+      allow read: if true;
+      allow write: if isOwner(userId);
+    }
+
+    match /chaves/{chaveId} {
+      // Qualquer um pode ler a chave (para página de pagamento)
+      allow read: if true;
+      allow create: if isIncomingDocOwner();
+      allow update, delete: if isDocOwner();
+    }
+
+    match /links_pagamento/{linkId} {
+      // Qualquer um pode ler o link (para página de pagamento)
+      allow read: if true;
+      allow create: if isIncomingDocOwner();
+      allow update: if isDocOwner() || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acessos']));
+      allow delete: if isDocOwner();
+    }
+  }
+}
